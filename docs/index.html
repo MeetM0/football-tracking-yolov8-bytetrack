@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Football Players Tracking · YOLOv8 + ByteTrack</title>
+<meta name="description" content="Detect and track every player, referee and the ball in broadcast football video with YOLOv8 and ByteTrack.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b1410;
+    --bg2: #101d17;
+    --card: #14241c;
+    --line: #23392d;
+    --text: #e8f0eb;
+    --muted: #9fb3a7;
+    --accent: #8ef0b0;
+    /* Okabe-Ito class colours: same as the overlay in the demo video */
+    --player: #0072B2;
+    --keeper: #E69F00;
+    --referee: #CC79A7;
+    --ball: #F0E442;
+    --staff: #009E73;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.65 Inter, system-ui, sans-serif;
+  }
+  a { color: var(--accent); }
+  h1, h2, h3 { font-family: "Space Grotesk", sans-serif; line-height: 1.15; margin: 0 0 .6em; }
+  h2 { font-size: clamp(1.7rem, 3vw, 2.3rem); }
+  h3 { font-size: 1.15rem; }
+  code, pre { font-family: "JetBrains Mono", monospace; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(11, 20, 16, .85); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 58px; }
+  nav .brand { font-family: "Space Grotesk"; font-weight: 700; color: var(--text); text-decoration: none; }
+  nav .links a { color: var(--muted); text-decoration: none; margin-left: 22px; font-size: .92rem; }
+  nav .links a:hover { color: var(--text); }
+  @media (max-width: 760px) { nav .links a:not(.gh) { display: none; } }
+
+  header.hero {
+    position: relative; overflow: hidden;
+    padding: 84px 0 56px;
+    background:
+      repeating-linear-gradient(90deg, rgba(142,240,176,.035) 0 80px, transparent 80px 160px),
+      radial-gradient(1200px 500px at 70% -10%, #1d3b2b 0%, transparent 70%);
+  }
+  .eyebrow { font: 600 .78rem/1 "JetBrains Mono"; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+  .hero h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); margin-top: 16px; }
+  .hero h1 span { color: var(--accent); }
+  .hero p.lead { font-size: 1.15rem; color: var(--muted); max-width: 680px; }
+  .btns { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 26px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 11px 20px; border-radius: 10px; font-weight: 600; text-decoration: none;
+    border: 1px solid var(--line); color: var(--text); background: var(--card);
+  }
+  .btn.primary { background: var(--accent); color: #062012; border-color: var(--accent); }
+
+  .video-card {
+    margin-top: 48px; border-radius: 16px; overflow: hidden;
+    border: 1px solid var(--line); background: #000;
+    box-shadow: 0 30px 80px rgba(0,0,0,.5);
+  }
+  .video-card video { display: block; width: 100%; height: auto; }
+  .caption { font-size: .88rem; color: var(--muted); margin-top: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 14px; font-size: .9rem; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.4); }
+  .tri { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 12px solid var(--ball); display: inline-block; }
+
+  section { padding: 80px 0; border-top: 1px solid var(--line); }
+  section.alt { background: var(--bg2); }
+  .sub { color: var(--muted); max-width: 720px; margin-bottom: 36px; }
+
+  .problem { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; }
+  @media (max-width: 860px) { .problem { grid-template-columns: 1fr; } }
+  .quote {
+    font-family: "Space Grotesk"; font-size: 1.45rem; line-height: 1.35;
+    border-left: 4px solid var(--accent); padding-left: 22px;
+  }
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .stat b { display: block; font: 700 1.9rem "Space Grotesk"; color: var(--accent); }
+  .stat small { color: var(--muted); }
+
+  .pipeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+  @media (max-width: 860px) { .pipeline { grid-template-columns: 1fr 1fr; gap: 14px; } }
+  .stage {
+    position: relative; background: var(--card); border: 1px solid var(--line);
+    padding: 22px 20px; margin-right: 18px; border-radius: 12px;
+  }
+  .stage:not(:last-child)::after {
+    content: "→"; position: absolute; right: -18px; top: 50%; transform: translate(50%, -50%);
+    color: var(--accent); font-size: 1.3rem;
+  }
+  @media (max-width: 860px) { .stage { margin-right: 0; } .stage::after { display: none; } }
+  .stage .n { font: 600 .75rem "JetBrains Mono"; color: var(--accent); letter-spacing: .1em; }
+  .stage p { color: var(--muted); font-size: .93rem; margin: 0; }
+  .data-note { margin-top: 26px; font-size: .92rem; color: var(--muted); }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 26px; }
+  .card p, .card li { color: var(--muted); }
+  .card ul { padding-left: 18px; margin: 0; }
+  .math { font-family: "JetBrains Mono"; background: #0a120e; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; color: var(--text); font-size: .88rem; overflow-x: auto; }
+
+  /* BYTE association diagram */
+  .byte { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 8px; }
+  .byte .step { border: 1px dashed var(--line); border-radius: 12px; padding: 18px; }
+  .byte .step h4 { margin: 0 0 6px; font: 600 .95rem "Space Grotesk"; }
+  .byte .step p { margin: 0; font-size: .9rem; color: var(--muted); }
+  .tag { display: inline-block; font: 600 .72rem "JetBrains Mono"; padding: 2px 8px; border-radius: 99px; margin-bottom: 10px; }
+  .tag.hi { background: #0072B2; color: #fff; }
+  .tag.lo { background: #E69F00; color: #111; }
+  .tag.lost { background: #56B4E9; color: #111; }
+
+  table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+  th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+  td.cls { display: flex; align-items: center; gap: 8px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+  .tabs button {
+    font: 600 .88rem Inter; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+    background: transparent; color: var(--muted); border: 1px solid var(--line);
+  }
+  .tabs button.on { background: var(--accent); color: #062012; border-color: var(--accent); }
+  .bar { height: 8px; border-radius: 4px; background: #23392d; position: relative; min-width: 80px; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--accent); }
+  .note { font-size: .9rem; color: var(--muted); margin-top: 16px; }
+
+  pre { background: #0a120e; border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; overflow-x: auto; font-size: .87rem; line-height: 1.6; }
+  pre .c { color: #6f8a7b; }
+
+  .yt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 860px) { .yt { grid-template-columns: 1fr; } }
+  .yt iframe { width: 100%; aspect-ratio: 16/9; border: 0; border-radius: 10px; }
+  .yt p { font-size: .85rem; color: var(--muted); margin: 8px 0 0; }
+
+  .team { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 760px) { .team { grid-template-columns: 1fr; } }
+  .member { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .member b { font-family: "Space Grotesk"; font-size: 1.15rem; display: block; }
+  .member small { color: var(--muted); font-family: "JetBrains Mono"; }
+  .refs { counter-reset: r; list-style: none; padding: 0; }
+  .refs li { counter-increment: r; padding: 12px 0 12px 46px; position: relative; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .refs li::before { content: counter(r, decimal-leading-zero); position: absolute; left: 0; font: 600 .85rem "JetBrains Mono"; color: var(--accent); top: 14px; }
+  .refs li b { color: var(--text); font-weight: 600; }
+  footer { padding: 36px 0; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#">⚽ Players Tracking</a>
+    <div class="links">
+      <a href="#problem">Problem</a>
+      <a href="#pipeline">Pipeline</a>
+      <a href="#method">Method</a>
+      <a href="#results">Results</a>
+      <a href="#run">Run it</a>
+      <a href="#team">Team</a>
+      <a class="gh" href="https://github.com/MeetM0/football-tracking-yolov8-bytetrack">GitHub ↗</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Video Analytics Course Project · IIT Guwahati</div>
+    <h1>Football Players Tracking<br>with <span>YOLOv8 + ByteTrack</span></h1>
+    <p class="lead">We detect every player, goalkeeper, referee and the ball in broadcast football video, and give each player an ID that stays the same from frame to frame.</p>
+    <div class="btns">
+      <a class="btn primary" href="#demo">▶ Watch the demo</a>
+      <a class="btn" href="https://github.com/MeetM0/football-tracking-yolov8-bytetrack">View the code</a>
+      <a class="btn" href="#run">Run it locally</a>
+    </div>
+
+    <div id="demo" class="video-card">
+      <video src="assets/demo_tracked.mp4" poster="assets/demo_poster.jpg" controls muted autoplay loop playsinline></video>
+    </div>
+    <p class="caption">Our run of <code>track.py</code> on a DFL Bundesliga clip (1920×1080, 25 fps): YOLOv8 at 1280 px input with ByteTrack, CPU only. The ellipse under each player carries the track ID; the tail shows the last second of movement.</p>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--player)"></i>Player</span>
+      <span><i class="dot" style="background:var(--keeper)"></i>Goalkeeper</span>
+      <span><i class="dot" style="background:var(--referee)"></i>Referee</span>
+      <span><i class="dot" style="background:var(--staff)"></i>Staff</span>
+      <span><i class="tri"></i>Ball</span>
+    </div>
+  </div>
+</header>
+
+<section id="problem">
+  <div class="wrap problem">
+    <div>
+      <div class="eyebrow">Problem statement</div>
+      <h2 style="margin-top:12px">One ID per player, all match long</h2>
+      <p class="quote">Detect and track every player, referee and the ball in broadcast football video, and give every player a fixed ID that stays the same across frames.</p>
+      <p class="sub" style="margin-top:20px">Expected output: a bounding box and a fixed ID for every player in every frame. That is what heatmaps, distance covered, pass networks and tactical analysis are built on.</p>
+    </div>
+    <div class="stat-row">
+      <div class="stat"><b>4</b><small>object classes: player, goalkeeper, referee, ball</small></div>
+      <div class="stat"><b>~25</b><small>people on screen in a typical broadcast frame</small></div>
+      <div class="stat"><b>&lt;1%</b><small>of the frame taken up by the ball</small></div>
+    </div>
+  </div>
+</section>
+
+<section id="pipeline" class="alt">
+  <div class="wrap">
+    <div class="eyebrow">System</div>
+    <h2 style="margin-top:12px">Input → Detect → Track → Output</h2>
+    <p class="sub">The system works by tracking-by-detection: a detector finds objects in each frame on its own, then a tracker links those detections over time.</p>
+    <div class="pipeline">
+      <div class="stage"><div class="n">01 · INPUT</div><h3>Broadcast video</h3><p>Match footage, read frame by frame with OpenCV.</p></div>
+      <div class="stage"><div class="n">02 · DETECT</div><h3>YOLOv8</h3><p>Boxes and classes for player, goalkeeper, referee and ball. Fine-tuned on Roboflow football data.</p></div>
+      <div class="stage"><div class="n">03 · TRACK</div><h3>ByteTrack</h3><p>A Kalman filter predicts motion, IoU matching links boxes, and each player gets a fixed ID.</p></div>
+      <div class="stage"><div class="n">04 · OUTPUT</div><h3>Annotated video</h3><p>The video with IDs drawn on, plus per-player tracks for analytics.</p></div>
+    </div>
+    <p class="data-note"><b>Data:</b> Roboflow <i>football-players-detection</i> for training · SoccerNet-Tracking for testing (it has ground-truth player IDs) · Kaggle DFL Bundesliga Data Shootout clips for the demo.</p>
+  </div>
+</section>
+
+<section id="method">
+  <div class="wrap">
+    <div class="eyebrow">Method</div>
+    <h2 style="margin-top:12px">How the two parts work</h2>
+    <div class="two" style="margin-top:28px">
+      <div class="card">
+        <h3>YOLOv8: single-stage detector</h3>
+        <p>A single network predicts boxes and classes in one pass, which keeps it fast. It has three parts:</p>
+        <ul>
+          <li><b>Backbone</b>: ConvBlocks and CSP layers pull out features at several scales.</li>
+          <li><b>Neck</b>: a feature pyramid network upsamples and merges those features, so both small objects (the ball) and large ones (players) are detected.</li>
+          <li><b>Head</b>: an anchor-free decoupled head predicts the box, objectness and class at every scale.</li>
+        </ul>
+        <p style="margin-top:14px">Training loss:</p>
+        <div class="math">loss = λ₁·L<sub>box</sub>(CIoU) + λ₂·L<sub>cls</sub>(BCE) + λ₃·L<sub>dfl</sub></div>
+        <p style="margin-top:10px;font-size:.9rem">CIoU penalises low overlap, the distance between box centres, and a mismatch in aspect ratio:</p>
+        <div class="math">L<sub>CIoU</sub> = 1 − IoU + ρ²(b, b<sup>gt</sup>) / c² + α·v</div>
+      </div>
+      <div class="card">
+        <h3>ByteTrack: associate every detection</h3>
+        <p>Most trackers throw away low-confidence boxes. BYTE keeps them, because a player who is partly hidden often gets a <i>low</i> score but is still really there.</p>
+        <div class="byte">
+          <div class="step"><span class="tag hi">HIGH score</span><h4>1 · First match</h4><p>The Kalman filter predicts where each track will be. High-score boxes are matched to those predictions by IoU.</p></div>
+          <div class="step"><span class="tag lo">LOW score</span><h4>2 · Second match</h4><p>Low-score boxes are matched to the tracks still left over. This is how occluded players are recovered.</p></div>
+          <div class="step"><span class="tag lost">LOST</span><h4>3 · Keep or drop</h4><p>Unmatched tracks are kept for <i>n</i> frames so they can be re-found. After that they are deleted.</p></div>
+        </div>
+        <p style="margin-top:16px;font-size:.92rem"><b>Known weak spot:</b> when players bunch up (corners, tackles), their boxes overlap heavily and IDs can swap.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="results" class="alt">
+  <div class="wrap">
+    <div class="eyebrow">Detector results</div>
+    <h2 style="margin-top:12px">Validation results by class</h2>
+    <p class="sub">Validation set: 38 images, 905 instances. Models trained on 204 images. The ball is the hardest class: at 640 px it covers only a few pixels.</p>
+    <div class="tabs" id="tabs"></div>
+    <div class="card" style="padding:10px 18px">
+      <table>
+        <thead><tr><th>Class</th><th>Instances</th><th>Precision</th><th>Recall</th><th>mAP50</th><th style="width:28%">mAP50-95</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <p class="note">Running YOLOv5m at 1280 px raises ball mAP50-95 from 0.206 to 0.335 (+63%), but it mixes up referees and players more often. That trade-off is why we run the demo at a 1280 px input.</p>
+  </div>
+</section>
+
+<section id="run">
+  <div class="wrap">
+    <div class="eyebrow">Reproduce</div>
+    <h2 style="margin-top:12px">Run it on your own machine</h2>
+    <p class="sub">We turned the Colab tracking notebook into one script, <code>track.py</code>. It runs on a laptop CPU, Apple-silicon MPS or a CUDA GPU.</p>
+<pre><span class="c"># 1 · get the code</span>
+git clone https://github.com/MeetM0/football-tracking-yolov8-bytetrack.git
+cd football-tracking-yolov8-bytetrack
+pip install -r requirements.txt
+
+<span class="c"># 2 · put trained YOLOv8 weights in weights/best.pt
+#     and a match clip in input/ (e.g. a DFL Bundesliga clip from Kaggle)</span>
+
+<span class="c"># 3 · track  (--device mps on a Mac, 0 on an NVIDIA GPU)</span>
+python track.py --source input/08fd33_4.mp4 \
+                --weights weights/best.pt \
+                --out output/demo_tracked.mp4 \
+                --imgsz 1280 --device cpu</pre>
+    <p class="note">Training notebooks: <code>train_yolov8_football_players.ipynb</code> and <code>train_yolo5_football_players.ipynb</code>. Notebook versions of the tracker: <code>track_players_with_bytetrack_yolov8.ipynb</code> and <code>…_yolov5.ipynb</code>.</p>
+
+    <h3 style="margin-top:48px">More demos (from the reference implementation)</h3>
+    <div class="yt">
+      <div><iframe loading="lazy" src="https://www.youtube-nocookie.com/embed/7bFXjk8wYs0" title="YOLOv8l 640 + ByteTrack demo 1" allowfullscreen></iframe><p>YOLOv8l · 640 px + ByteTrack</p></div>
+      <div><iframe loading="lazy" src="https://www.youtube-nocookie.com/embed/Dusfc9dBWL8" title="YOLOv8l 640 + ByteTrack demo 2" allowfullscreen></iframe><p>YOLOv8l · 640 px + ByteTrack</p></div>
+      <div><iframe loading="lazy" src="https://www.youtube-nocookie.com/embed/M4_laY3VsF4" title="YOLOv5m 1280 + ByteTrack demo" allowfullscreen></iframe><p>YOLOv5m · 1280 px + ByteTrack</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="team" class="alt">
+  <div class="wrap">
+    <div class="eyebrow">Team</div>
+    <h2 style="margin-top:12px">Who built this</h2>
+    <div class="team" style="margin-top:24px">
+      <div class="member"><b>Meet Moondra</b><small>264152008</small></div>
+      <div class="member"><b>Rinku Saini</b><small>264152012</small></div>
+      <div class="member"><b>Anmol Kumar</b><small>264152002</small></div>
+    </div>
+    <p class="note">IIT Guwahati</p>
+
+    <h3 style="margin-top:48px">Code and references</h3>
+    <ol class="refs">
+      <li><b>ByteTrack: Multi-Object Tracking by Associating Every Detection Box</b>: Zhang et al., ECCV 2022.</li>
+      <li><b>Ultralytics YOLOv8</b>: Jocher, Chaurasia and Qiu, 2023 (software).</li>
+      <li><b>You Only Look Once: Unified, Real-Time Object Detection</b>: Redmon et al., CVPR 2016.</li>
+      <li><b>SoccerNet-Tracking: Multiple Object Tracking Dataset and Benchmark in Soccer Videos</b>: Cioppa et al., CVPR Workshops 2022.</li>
+      <li><b>Reference implementation</b>: we build on <a href="https://github.com/Darkmyter/Football-Players-Tracking">Darkmyter/Football-Players-Tracking</a> (training notebooks, results tables, demo videos).</li>
+      <li><b>Demo detector weights</b>: YOLOv8 football weights from <a href="https://github.com/Mostafa-Nafie/Football-Object-Detection">Mostafa-Nafie/Football-Object-Detection</a>. Demo clip: <a href="https://www.kaggle.com/competitions/dfl-bundesliga-data-shootout">DFL Bundesliga Data Shootout</a>.</li>
+    </ol>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">Football Players Tracking · YOLOv8 + ByteTrack · IIT Guwahati</div>
+</footer>
+
+<script>
+  var COLORS = { ball: "#F0E442", goalkeeper: "#E69F00", player: "#0072B2", referee: "#CC79A7", all: "#8ef0b0" };
+  var MODELS = {
+    "YOLOv8l · 640": [
+      ["all", 905, 0.975, 0.754, 0.859, 0.613],
+      ["ball", 35, 1.0, 0.215, 0.51, 0.206],
+      ["goalkeeper", 27, 0.961, 0.92, 0.981, 0.753],
+      ["player", 754, 0.981, 0.958, 0.983, 0.814],
+      ["referee", 89, 0.956, 0.921, 0.963, 0.679]
+    ],
+    "YOLOv8m · 640": [
+      ["all", 905, 0.945, 0.755, 0.832, 0.585],
+      ["ball", 35, 1.0, 0.206, 0.427, 0.164],
+      ["goalkeeper", 27, 0.888, 0.963, 0.972, 0.742],
+      ["player", 754, 0.953, 0.964, 0.986, 0.796],
+      ["referee", 89, 0.938, 0.888, 0.942, 0.637]
+    ],
+    "YOLOv5m · 1280": [
+      ["all", 905, 0.909, 0.862, 0.892, 0.675],
+      ["ball", 35, 0.953, 0.58, 0.653, 0.335],
+      ["goalkeeper", 27, 0.803, 0.908, 0.954, 0.786],
+      ["player", 754, 0.978, 0.983, 0.993, 0.864],
+      ["referee", 89, 0.902, 0.978, 0.969, 0.717]
+    ]
+  };
+
+  var tabs = document.getElementById("tabs");
+  var tbody = document.getElementById("tbody");
+
+  function render(name) {
+    var rows = MODELS[name];
+    var html = "";
+    rows.forEach(function (r) {
+      var pct = Math.round(r[5] * 100);
+      html += "<tr>" +
+        "<td class='cls'><i class='dot' style='background:" + COLORS[r[0]] + "'></i>" + r[0] + "</td>" +
+        "<td>" + r[1] + "</td>" +
+        "<td>" + r[2].toFixed(3) + "</td>" +
+        "<td>" + r[3].toFixed(3) + "</td>" +
+        "<td>" + r[4].toFixed(3) + "</td>" +
+        "<td><div style='display:flex;align-items:center;gap:10px;justify-content:flex-end'>" +
+        "<div class='bar' style='flex:1'><i style='width:" + pct + "%'></i></div>" + r[5].toFixed(3) + "</div></td>" +
+        "</tr>";
+    });
+    tbody.innerHTML = html;
+    Array.prototype.forEach.call(tabs.children, function (b) {
+      if (b.textContent === name) {
+        b.classList.add("on");
+      } else {
+        b.classList.remove("on");
+      }
+    });
+  }
+
+  Object.keys(MODELS).forEach(function (name) {
+    var b = document.createElement("button");
+    b.textContent = name;
+    b.onclick = function () { render(name); };
+    tabs.appendChild(b);
+  });
+  render("YOLOv8l · 640");
+</script>
+</body>
+</html>
