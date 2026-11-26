@@ -1,0 +1,297 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[sc,osf]{mathpazo}
+\linespread{1.06}
+\usepackage[a4paper,margin=2.5cm,top=2.4cm,bottom=2.6cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage[font=small,labelfont=sc,labelsep=period,skip=6pt]{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{xcolor}
+\definecolor{linkblue}{HTML}{1F4E79}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=linkblue]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{titlesec}
+\titleformat{\section}{\large\scshape}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalsize\itshape}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.4em}{0.6em}
+\titlespacing*{\subsection}{0pt}{1em}{0.4em}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.3pt}
+\fancyhead[L]{\small\scshape EE5340 Video Analytics}
+\fancyhead[R]{\small\itshape Football Players Tracking}
+\fancyfoot[C]{\small\thepage}
+\setlength{\headheight}{14pt}
+
+\newcommand{\px}{\,px}
+
+\begin{document}
+
+\thispagestyle{empty}
+\begin{center}
+{\small\scshape EE5340 Video Analytics \,·\, Course Project Report}\\[1.6em]
+{\LARGE Football Players Tracking using}\\[0.3em]
+{\LARGE YOLOv8 and ByteTrack}\\[1.6em]
+\begin{tabular}{ccc}
+Meet Moondra & Rinku Saini & Anmol Kumar\\
+{\small 264152008} & {\small 264152012} & {\small 264152002}
+\end{tabular}\\[1.1em]
+{\small Supervisor: Prof.\ Prithwijit Guha}\\[0.2em]
+{\small Indian Institute of Technology Guwahati \,·\, November 2026}\\[0.8em]
+{\small \url{https://meetm0.github.io/football-tracking-yolov8-bytetrack/}}
+\end{center}
+
+\vspace{0.6em}
+\begin{center}
+\begin{minipage}{0.86\textwidth}
+\small
+\noindent\textsc{Abstract.}\;
+We address the problem of detecting and tracking every player, goalkeeper, referee and the ball in broadcast football video, so that each player keeps a single identity across frames. The system follows the tracking-by-detection approach. A YOLOv8 detector fine-tuned on football images finds objects in every frame, and ByteTrack links these detections over time with a Kalman motion model and a two-stage IoU association. On a 300-frame clip from the Bundesliga, 22 players keep the same identity for the full twelve seconds. Raising the detector input from 640 to 1280 pixels finds the ball in 57.7\% of frames instead of 7.0\%, at 3.8 times the computational cost on a CPU. An analysis of the per-frame track logs shows that most spurious identities arise from the detector switching a person's class between player and referee, and from occlusion when players bunch together.
+\end{minipage}
+\end{center}
+
+%=========================================================
+\section{Introduction}
+
+\subsection{Motivation}
+Performance analysis in football depends increasingly on positional data: where each player stands, how fast they move and how the team shape changes over a match. Clubs at the top level obtain this from optical tracking installations or GPS vests, but these are expensive, cover only the home stadium or only one team, and are out of reach for most leagues. Broadcast video, on the other hand, exists for almost every professional match. A system that recovers player trajectories directly from broadcast footage would make tracking data far more widely available.
+
+\subsection{Applications}
+Reliable player tracks support tactical analysis (team shape, pressing lines and off-ball runs), physical monitoring (heatmaps, distance covered, sprint counts) and broadcast production, where graphics and automated camera control need to know where the players and the ball are. Scouts can compare players on the same quantitative footing, and match officials can use tracked positions as an aid in offside and foul review.
+
+\subsection{Problem statement}
+Given a broadcast football video, the task is to detect every player, goalkeeper, referee and the ball in each frame, and to assign every player an identity that remains fixed across frames. The input is a match video at $1920\times1080$ resolution and 25\,fps. The output, for every frame, is a bounding box, class label and track identifier for each object, together with an annotated video. The problem is difficult because players of the same team look almost identical, they frequently occlude one another in tight groups, and the ball occupies well under one percent of the frame and moves quickly.
+
+\subsection{Contributions}
+Our work makes four contributions. First, we build an end-to-end pipeline that combines YOLOv8 detection with ByteTrack association, packaged as a single script that runs on a laptop CPU, Apple silicon or a CUDA GPU and logs every track to a CSV file. Second, we study the effect of detector input resolution by running the same model at 640 and 1280 pixels on the same clip and measuring ball detection, identity stability and speed. Third, we use the track logs to trace where spurious identities originate. Finally, we release the code, notebooks, raw result logs, slides and demonstration video publicly.
+
+%=========================================================
+\section{Brief Literature Review}
+
+Our system draws on two lines of research. In object detection, YOLO~\cite{yolo} recast detection as a single regression problem, predicting boxes and class probabilities in one forward pass and making real-time detection practical. Feature Pyramid Networks~\cite{fpn} combine deep, semantically strong features with shallow, high-resolution ones, which is essential for small objects such as a football. YOLOv8~\cite{yolov8} builds on both ideas with an anchor-free, decoupled head, C2f blocks and a PAN-FPN neck, and is trained with the Complete-IoU~\cite{diou} and Distribution Focal~\cite{gfl} losses.
+
+In multi-object tracking, SORT~\cite{sort} showed that a Kalman filter for motion and Hungarian matching on IoU are enough for fast online tracking, though it suffers from frequent identity switches under occlusion. DeepSORT~\cite{deepsort} reduced these switches by adding an appearance embedding learned for re-identification, at the cost of a second network. ByteTrack~\cite{bytetrack} took a different route: rather than discarding low-confidence detections, it matches them in a second stage, recovering partly occluded objects without any appearance model. For evaluation in our domain, SoccerNet-Tracking~\cite{soccernet} provides football sequences with ground-truth player identities and the standard MOTA, IDF1 and HOTA metrics.
+
+Our implementation builds on an open-source project by Darkmyter~\cite{darkmyter}, which fine-tunes YOLOv8 and YOLOv5 on football data and applies ByteTrack to Bundesliga footage.
+
+%=========================================================
+\section{Methodology}
+
+\subsection{System overview}
+We follow the tracking-by-detection paradigm shown in Fig.~\ref{fig:pipeline}. A detector processes each frame independently and returns boxes, class labels and confidence scores. A tracker then associates these detections across frames, maintaining a set of tracks each with a persistent identifier.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, thick, rounded corners=2pt, minimum width=2.9cm, minimum height=1.45cm, align=center, font=\small},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}]
+\node[box] (in) {\textsc{Input}\\[1pt] broadcast video\\ \footnotesize 1920$\times$1080, 25\,fps};
+\node[box, right=0.55cm of in] (det) {\textsc{Detect}\\[1pt] YOLOv8\\ \footnotesize box, class, score};
+\node[box, right=0.55cm of det] (trk) {\textsc{Track}\\[1pt] ByteTrack\\ \footnotesize Kalman + 2-stage IoU};
+\node[box, right=0.55cm of trk, fill=black!6] (out) {\textsc{Output}\\[1pt] annotated video\\ \footnotesize + per-frame track log};
+\draw[arr] (in) -- (det);
+\draw[arr] (det) -- (trk);
+\draw[arr] (trk) -- (out);
+\end{tikzpicture}
+\caption{The tracking-by-detection pipeline. The detector sees each frame on its own; the tracker supplies the temporal link and the identities.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Detector: YOLOv8}
+The architecture of YOLOv8 is shown in Fig.~\ref{fig:arch}. Its backbone is a CSPDarknet built from convolution and C2f blocks, producing feature maps at strides 8, 16 and 32, with an SPPF block at the end to enlarge the receptive field. The neck is a PAN-FPN that passes information both top-down and bottom-up, so that the semantic content of deep layers reaches the high-resolution maps where small objects are found. The head is decoupled and anchor-free: at each of the three scales one branch predicts class scores, while another predicts each box as a discrete distribution over the distances from the cell centre to its four sides.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.62\textwidth]{fig/arch_small.jpg}
+\caption{YOLOv8 architecture: backbone, PAN-FPN neck and decoupled head. Source: open-mmlab/mmyolo.}
+\label{fig:arch}
+\end{figure}
+
+The network is trained with a weighted sum of a box regression term, a classification term and a distribution term,
+\begin{equation}
+\mathcal{L} = \lambda_{\mathrm{box}}\,\mathcal{L}_{\mathrm{CIoU}} + \lambda_{\mathrm{cls}}\,\mathcal{L}_{\mathrm{BCE}} + \lambda_{\mathrm{dfl}}\,\mathcal{L}_{\mathrm{DFL}}.
+\end{equation}
+The Complete-IoU loss penalises poor overlap, the distance between box centres and a mismatch in aspect ratio:
+\begin{equation}
+\mathcal{L}_{\mathrm{CIoU}} = 1 - \mathrm{IoU} + \frac{\rho^2(\mathbf{b}, \mathbf{b}^{gt})}{c^2} + \alpha v,
+\end{equation}
+\begin{equation}
+v = \frac{4}{\pi^2}\left(\arctan\frac{w^{gt}}{h^{gt}} - \arctan\frac{w}{h}\right)^{2},
+\qquad
+\alpha = \frac{v}{(1-\mathrm{IoU}) + v},
+\end{equation}
+where $\rho$ is the Euclidean distance between the predicted and ground-truth centres and $c$ is the diagonal of the smallest box enclosing both. Classification uses binary cross-entropy over the four classes, and the Distribution Focal Loss concentrates each side distribution around the true offset $y$, which lies between bins $y_i$ and $y_{i+1}$:
+\begin{equation}
+\mathcal{L}_{\mathrm{BCE}} = -\sum_{c}\bigl[y_c \log p_c + (1-y_c)\log(1-p_c)\bigr],
+\end{equation}
+\begin{equation}
+\mathcal{L}_{\mathrm{DFL}} = -\bigl[(y_{i+1}-y)\log S_i + (y-y_i)\log S_{i+1}\bigr].
+\end{equation}
+
+\subsection{Tracker: ByteTrack}
+Each track carries a constant-velocity Kalman filter whose state holds the box centre, aspect ratio and height together with their rates of change,
+\begin{equation}
+\mathbf{x} = [c_x,\, c_y,\, a,\, h,\, \dot c_x,\, \dot c_y,\, \dot a,\, \dot h]^{\top}.
+\end{equation}
+At every frame the filter predicts the new state and is then corrected with the matched detection $\mathbf{z}_k$:
+\begin{align}
+\hat{\mathbf{x}}_{k|k-1} &= F\hat{\mathbf{x}}_{k-1}, & P_{k|k-1} &= F P_{k-1} F^{\top} + Q,\\
+K &= P_{k|k-1}H^{\top}\bigl(HP_{k|k-1}H^{\top} + R\bigr)^{-1}, & \hat{\mathbf{x}}_k &= \hat{\mathbf{x}}_{k|k-1} + K\bigl(\mathbf{z}_k - H\hat{\mathbf{x}}_{k|k-1}\bigr),
+\end{align}
+where $F$ is the constant-velocity transition, $H$ selects the box from the state, and $Q$ and $R$ are the process and measurement noise covariances.
+
+Predicted track boxes $\hat T_i$ are compared with detections $D_j$ of score $s_j$ through an IoU cost fused with the detection score,
+\begin{equation}
+\mathrm{IoU}(A,B) = \frac{|A\cap B|}{|A\cup B|},
+\qquad
+C_{ij} = 1 - \mathrm{IoU}(\hat T_i, D_j)\, s_j,
+\end{equation}
+and the Hungarian algorithm finds the assignment of minimum total cost, rejecting any pair whose cost exceeds 0.8.
+
+What distinguishes ByteTrack is how it treats confidence. Detections are split into a high-score set $D_{\mathrm{high}}$ ($s \ge 0.25$) and a low-score set $D_{\mathrm{low}}$ ($0.1 \le s < 0.25$). The high-score detections are matched first against all tracks, including those recently lost. The low-score detections are then matched against the tracks left unmatched; this second pass is what recovers a player whose score has dropped because a team-mate partly hides him. Unmatched high-score detections start new tracks, and tracks that stay unmatched for 30 frames are removed. ByteTrack uses no appearance model, so identity rests entirely on motion and overlap. This keeps it fast, but, as Section~\ref{sec:failures} shows, it is also its main weakness when similar-looking players cross.
+
+%=========================================================
+\section{Experimental Setup}
+
+\paragraph{Datasets.}
+The detector was trained on the Roboflow \emph{football-players-detection} dataset~\cite{data}, which contains 204 training and 38 validation images labelled with four classes (ball, goalkeeper, player and referee); the validation set holds 905 object instances. For tracking we used clip \texttt{08fd33\_4} from the Kaggle DFL Bundesliga Data Shootout~\cite{data}, taking its first 300 frames (twelve seconds). SoccerNet-Tracking~\cite{soccernet}, which provides ground-truth identities, is reserved for future evaluation.
+
+\paragraph{Baselines.}
+For detection we compare three models from the reference implementation~\cite{darkmyter}: YOLOv8m and YOLOv8l at 640\px\ input, and YOLOv5m at 1280\px. For tracking we run the same YOLOv8 weights at 640\px\ and at 1280\px\ input, each followed by ByteTrack with a high threshold of 0.25, low threshold of 0.1, new-track threshold of 0.25, a 30-frame buffer and a matching threshold of 0.8. The detector confidence threshold is 0.1.
+
+\paragraph{Implementation.}
+The system is written in Python with PyTorch, Ultralytics 8.x (which includes ByteTrack) and OpenCV. Training was done on a Google Colab GPU for 300 epochs at 640\px. All timing results were measured on a CPU only (two cores of an Intel Xeon), so they represent a lower bound on the speed a GPU would give.
+
+%=========================================================
+\section{Results}
+
+\subsection{Detection}
+Fig.~\ref{fig:det} reports mAP50-95 on the validation set for each class. Players, goalkeepers and referees are detected well by all three models; YOLOv8l reaches an mAP50 of 0.983 on players. The ball is clearly the hardest class. At 640\px\ YOLOv8l recalls only 21.5\% of balls, and moving to 1280\px\ input with YOLOv5m raises the ball's mAP50-95 from 0.206 to 0.335, an improvement of 63\%. The training curves in Fig.~\ref{fig:train} show validation loss following training loss closely, so the model does not overfit badly despite the small training set; mAP stops improving at around epoch 200.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.9\textwidth]{fig/det_map.pdf}
+\caption{Validation mAP50-95 by class for the three detectors (38 images, 905 instances). The ball benefits most from the higher input resolution.}
+\label{fig:det}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{fig/train_curves.png}
+\caption{YOLOv8l over 300 training epochs: box, class and DFL losses (top) and precision, recall, mAP50 and mAP50-95 on the validation set (bottom).}
+\label{fig:train}
+\end{figure}
+
+\subsection{Tracking at two input resolutions}
+Table~\ref{tab:track} compares the two tracking runs. Because the clip has no ground-truth identities, we report proxy measures computed from the per-frame logs rather than MOTA or IDF1.
+
+\begin{table}[ht]
+\centering
+\caption{Tracking on the 300-frame clip with the same detector weights at two input sizes (CPU only).}
+\label{tab:track}
+\begin{tabular}{lcc}
+\toprule
+Measure & 640\px & 1280\px \\
+\midrule
+Frames in which the ball is detected & 7.0\% & \textbf{57.7\%} \\
+Mean number of people tracked per frame & 25.6 & 26.3 \\
+Unique track identities created & 55 & 54 \\
+New identities started mid-pitch after frame 10 & 21 & 18 \\
+Tracks lasting at least 90\% of the clip & 20 & \textbf{22} \\
+Mean track length (frames) & 139.6 & 145.9 \\
+Processing speed (frames per second) & \textbf{2.14} & 0.57 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The higher resolution finds the ball in 8.2 times as many frames but runs 3.8 times more slowly. Player tracking, by contrast, changes very little. Fig.~\ref{fig:ball} shows how ball detection evolves over the clip: at 640\px\ the ball, only about three pixels wide after resizing, is almost never found, while at 1280\px\ it is detected for long stretches but still drops out between frames 40 and 80 and again between 125 and 155.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.9\textwidth]{fig/ball_rate.pdf}
+\caption{Share of the preceding 25 frames (one second) in which the ball was detected, for the two input sizes.}
+\label{fig:ball}
+\end{figure}
+
+\subsection{Qualitative results}
+Fig.~\ref{fig:qual} shows two output frames taken ten seconds apart. Most players carry the same identifier in both, and 22 tracks span the whole clip. Each player is marked by an ellipse at the feet with his track number and a short tail showing the last second of motion; colour encodes the class. Fig.~\ref{fig:ballcmp} shows a single frame at both resolutions, where the ball is missed at 640\px\ and found at 1280\px.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{fig/qual_pair.jpg}
+\caption{Tracked output at frames 40 (left) and 280 (right), 1280\px\ input. Blue: player; orange: goalkeeper; pink: referee; green: staff; yellow triangle: ball.}
+\label{fig:qual}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\textwidth]{fig/ball_compare.jpg}
+\caption{The same frame at 640\px\ (left, ball missed) and 1280\px\ (right, ball found and marked).}
+\label{fig:ballcmp}
+\end{figure}
+
+\subsection{Discussion and failure cases}\label{sec:failures}
+Although the tracker holds most identities, the run at 1280\px\ creates 54 identities for roughly 26 people on screen. Of the 25 identities that appear after the first ten frames, only 7 start at the edge of the image, where a player genuinely enters the view. The remainder are fragments, and inspecting them reveals three causes.
+
+The most common is a \emph{class flip}. In Fig.~\ref{fig:flip}, player 21 is standing next to the referee and is labelled as a referee in frame 50 before reverting to a player by frame 60. Flips of this kind between player, referee and staff account for most of the 18 identities that start in mid-pitch. The second cause is \emph{occlusion in clusters}. In Fig.~\ref{fig:cluster}, players 3, 7 and 11 overlap, and by frame 285 identity 3 has been lost; with no appearance information, the tracker cannot tell team-mates apart once their boxes merge. The third is the \emph{ball} itself, which is missed in 42\% of frames even at 1280\px, for instance when it is in the air, blurred or at a player's feet. Because the ball moves fast, a single missed frame is enough for its predicted box to stop overlapping the next detection, and the track is broken.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{fig/fail_classflip.jpg}
+\caption{Class flip: player 21 is labelled as a referee (pink) in frame 50 and as a player again by frame 60.}
+\label{fig:flip}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{fig/fail_reid.jpg}
+\caption{Occlusion in a cluster: players 3, 7 and 11 overlap, and identity 3 is lost by frame 285.}
+\label{fig:cluster}
+\end{figure}
+
+Taken together, these observations suggest that input resolution is the most effective lever for the ball, that errors in the detector pass directly into the tracker, and that motion alone is not enough to keep identities apart in crowded scenes. The training set is also small, with only 35 ball instances for validation, and more labelled data would probably help more than a larger network.
+
+%=========================================================
+\section{Conclusion}
+
+We built a tracking-by-detection system that combines YOLOv8 and ByteTrack to detect and follow players, goalkeepers, referees and the ball in broadcast football video. Players are detected reliably, and 22 identities are maintained over the full clip. The ball remains the main difficulty: increasing the input resolution to 1280 pixels finds it eight times as often, but at almost four times the cost. Class flips, occlusion in clusters and missed ball detections together roughly double the number of identities the tracker creates.
+
+Several directions follow from these findings. The first is to evaluate on SoccerNet-Tracking so that the system can be scored with MOTA, IDF1 and HOTA. Adding an appearance model, as in DeepSORT or BoT-SORT, together with jersey-colour clustering, should reduce identity switches and separate the two teams. Voting on the class over the history of each track would suppress player--referee flips. A dedicated ball detector, using image tiling or a high-resolution ball-only model with Kalman interpolation across gaps, would address the weakest class. Finally, a homography to pitch coordinates would turn image tracks into heatmaps, speeds and distances.
+
+%=========================================================
+\begin{thebibliography}{99}\small
+\bibitem{bytetrack} Y.~Zhang, P.~Sun, Y.~Jiang, D.~Yu, F.~Weng, Z.~Yuan, P.~Luo, W.~Liu and X.~Wang, ``ByteTrack: Multi-object tracking by associating every detection box,'' in \emph{Proc.\ ECCV}, 2022.
+\bibitem{yolov8} G.~Jocher, A.~Chaurasia and J.~Qiu, ``Ultralytics YOLOv8,'' 2023. [Online]. Available: \url{https://github.com/ultralytics/ultralytics}
+\bibitem{yolo} J.~Redmon, S.~Divvala, R.~Girshick and A.~Farhadi, ``You only look once: Unified, real-time object detection,'' in \emph{Proc.\ CVPR}, 2016.
+\bibitem{soccernet} A.~Cioppa \emph{et al.}, ``SoccerNet-Tracking: Multiple object tracking dataset and benchmark in soccer videos,'' in \emph{Proc.\ CVPR Workshops}, 2022.
+\bibitem{sort} A.~Bewley, Z.~Ge, L.~Ott, F.~Ramos and B.~Upcroft, ``Simple online and realtime tracking,'' in \emph{Proc.\ ICIP}, 2016.
+\bibitem{deepsort} N.~Wojke, A.~Bewley and D.~Paulus, ``Simple online and realtime tracking with a deep association metric,'' in \emph{Proc.\ ICIP}, 2017.
+\bibitem{fpn} T.-Y.~Lin, P.~Doll\'ar, R.~Girshick, K.~He, B.~Hariharan and S.~Belongie, ``Feature pyramid networks for object detection,'' in \emph{Proc.\ CVPR}, 2017.
+\bibitem{diou} Z.~Zheng, P.~Wang, W.~Liu, J.~Li, R.~Ye and D.~Ren, ``Distance-IoU loss: Faster and better learning for bounding box regression,'' in \emph{Proc.\ AAAI}, 2020.
+\bibitem{gfl} X.~Li \emph{et al.}, ``Generalized focal loss: Learning qualified and distributed bounding boxes for dense object detection,'' in \emph{Proc.\ NeurIPS}, 2020.
+\bibitem{darkmyter} Darkmyter, ``Football-Players-Tracking,'' GitHub repository. [Online]. Available: \url{https://github.com/Darkmyter/Football-Players-Tracking}
+\bibitem{data} Roboflow, ``football-players-detection'' dataset; DFL, ``Bundesliga Data Shootout,'' Kaggle, 2022. Demonstration detector weights from \url{https://github.com/Mostafa-Nafie/Football-Object-Detection}.
+\end{thebibliography}
+
+%=========================================================
+\section*{Project Links}
+\addcontentsline{toc}{section}{Project Links}
+\begin{description}[leftmargin=0pt,font=\normalfont\itshape]\small
+\item[Presentation (PPT on GitHub).] \url{https://github.com/MeetM0/football-tracking-yolov8-bytetrack/blob/main/presentation/Football_Players_Tracking_YOLOv8_ByteTrack.pptx}
+\item[Video demonstration.] \url{https://meetm0.github.io/football-tracking-yolov8-bytetrack/assets/demo_tracked.mp4}
+\item[Screen recording of the presentation.] \url{https://meetm0.github.io/football-tracking-yolov8-bytetrack/assets/slides_walkthrough.mp4}
+\item[Project website.] \url{https://meetm0.github.io/football-tracking-yolov8-bytetrack/}
+\item[Source code.] \url{https://github.com/MeetM0/football-tracking-yolov8-bytetrack}
+\end{description}
+
+\end{document}
