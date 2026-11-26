@@ -95,6 +95,7 @@ def main():
     ap.add_argument("--conf", type=float, default=0.1)
     ap.add_argument("--max-frames", type=int, default=0)
     ap.add_argument("--device", default="cpu")
+    ap.add_argument("--csv", default="", help="optional: write per-frame detections/tracks to this CSV")
     args = ap.parse_args()
 
     model = YOLO(args.weights)
@@ -105,6 +106,10 @@ def main():
     writer = cv2.VideoWriter(args.out, cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
 
     trails = defaultdict(lambda: deque(maxlen=25))
+    log = None
+    if args.csv:
+        log = open(args.csv, "w")
+        log.write("frame,track_id,cls,conf,x1,y1,x2,y2,ms\n")
     frame_idx = 0
     t_start = time.time()
     while True:
@@ -115,11 +120,26 @@ def main():
             break
 
         # ByteTrack is built into ultralytics; persist=True keeps tracklets across frames
+        t0 = time.time()
         res = model.track(frame, persist=True, tracker="bytetrack.yaml", imgsz=args.imgsz,
                           conf=args.conf, device=args.device, verbose=False)[0]
 
+        ms = (time.time() - t0) * 1000
         n_tracks = 0
         boxes = res.boxes
+        if log is not None:
+            if boxes is None or len(boxes) == 0:
+                log.write(str(frame_idx) + ",,,,,,,," + format(ms, ".1f") + "\n")
+            else:
+                if boxes.id is not None:
+                    ids_l = boxes.id.cpu().numpy().astype(int)
+                else:
+                    ids_l = [-1] * len(boxes)
+                for j in range(len(boxes)):
+                    b = boxes.xyxy[j].cpu().numpy()
+                    row = [frame_idx, ids_l[j], model.names[int(boxes.cls[j])], format(float(boxes.conf[j]), ".3f")]
+                    row += [format(v, ".1f") for v in b] + [format(ms, ".1f")]
+                    log.write(",".join(str(v) for v in row) + "\n")
         if boxes is not None and len(boxes) > 0:
             xyxy = boxes.xyxy.cpu().numpy()
             cls = boxes.cls.cpu().numpy().astype(int)
@@ -158,6 +178,8 @@ def main():
 
     cap.release()
     writer.release()
+    if log is not None:
+        log.close()
     print("done:", frame_idx, "frames ->", args.out)
 
 

@@ -1,6 +1,8 @@
 # Football Players Tracking with YOLOv8 + ByteTrack
 
-**Project website & demo:** https://meetm0.github.io/football-tracking-yolov8-bytetrack/
+**Project report (website):** https://meetm0.github.io/football-tracking-yolov8-bytetrack/
+**Presentation:** [presentation/Football_Players_Tracking_YOLOv8_ByteTrack.pptx](presentation/Football_Players_Tracking_YOLOv8_ByteTrack.pptx) ([PDF](presentation/Football_Players_Tracking_YOLOv8_ByteTrack.pdf))
+**Video demonstration + PPT recording:** on the [website, section 9](https://meetm0.github.io/football-tracking-yolov8-bytetrack/#video)
 
 Detect and track every player, goalkeeper, referee and the ball in broadcast football video, and give every player an ID that stays the same across frames.
 
@@ -36,7 +38,9 @@ python track.py --source input/08fd33_4.mp4 --weights weights/best.pt \
 | `train_yolov8_football_players.ipynb` | YOLOv8 fine-tuning (640 px, 300 epochs, 204 images) |
 | `train_yolo5_football_players.ipynb` | YOLOv5m at 1280 px (better on the ball) |
 | `track_players_with_bytetrack_yolov8.ipynb` / `_yolov5.ipynb` | Notebook versions of detection + ByteTrack |
-| `docs/` | GitHub Pages project website |
+| `docs/` | GitHub Pages project report (website), demo video, slide recording |
+| `presentation/` | Slides (.pptx with speaker notes, and PDF) |
+| `results/` | Per-frame track logs (640 px and 1280 px runs), `analyze.py`, summary JSON |
 
 ## Detector results (validation: 38 images, 905 instances)
 
@@ -47,6 +51,15 @@ python track.py --source input/08fd33_4.mp4 --weights weights/best.pt \
 | YOLOv5m · 1280 | **0.675** | **0.335** | **0.864** | **0.717** |
 
 The ball is the hard class: at 640 px it covers only a few pixels. Running at 1280 px helps a lot.
+
+## Tracking results (300 frames, CPU)
+
+| Metric | 640 px | 1280 px |
+|---|---|---|
+| Frames with ball detected | 7.0% | **57.7%** |
+| Unique track IDs | 55 | 54 |
+| Tracks lasting ≥ 90% of clip | 20 | **22** |
+| Speed (fps, CPU) | **2.14** | 0.57 |
 
 ## How ByteTrack works
 
@@ -59,7 +72,7 @@ ByteTrack's weak spot: when players bunch up, their boxes overlap heavily and ID
 
 ## Team
 
-Meet Moondra (264152008) · Rinku Saini (264152012) · Anmol Kumar (264152002), IIT Guwahati
+Meet Moondra (264152008) · Rinku Saini (264152012) · Anmol Kumar (264152002). EE5340 Video Analytics, IIT Guwahati. Supervisor: Prof. Prithwijit Guha
 
 ## Credits and references
 
