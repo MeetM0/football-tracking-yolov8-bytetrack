@@ -3,7 +3,8 @@
 **Project report (website):** https://meetm0.github.io/football-tracking-yolov8-bytetrack/
 **Report (PDF):** [report/Football_Players_Tracking_Report.pdf](report/Football_Players_Tracking_Report.pdf)
 **Presentation:** [presentation/Football_Players_Tracking_YOLOv8_ByteTrack.pptx](presentation/Football_Players_Tracking_YOLOv8_ByteTrack.pptx) ([PDF](presentation/Football_Players_Tracking_YOLOv8_ByteTrack.pdf))
-**Video demonstration + PPT recording:** on the [website, section 9](https://meetm0.github.io/football-tracking-yolov8-bytetrack/#video)
+**Presentation recording (narrated, 11 min):** https://youtu.be/s8FM-xoFxwg
+**Video demonstration:** on the [website, section 9](https://meetm0.github.io/football-tracking-yolov8-bytetrack/#video)
 
 Detect and track every player, goalkeeper, referee and the ball in broadcast football video, and give every player an ID that stays the same across frames.
 
