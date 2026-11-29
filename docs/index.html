@@ -159,22 +159,31 @@
     </div>
     <div class="btns">
       <a class="btn primary" href="#report">📄 Read the report (PDF)</a>
-      <a class="btn" href="#video">▶ Video demonstration</a>
       <a class="btn" href="https://youtu.be/s8FM-xoFxwg">▶ Presentation video (11 min)</a>
+      <a class="btn" href="#video">Tracking demo</a>
       <a class="btn" href="#ppt">Presentation (PPT)</a>
       <a class="btn" href="https://github.com/MeetM0/football-tracking-yolov8-bytetrack">Code on GitHub</a>
     </div>
 
     <div class="video-card">
-      <video src="assets/demo_tracked.mp4" poster="assets/demo_poster.jpg" controls muted autoplay loop playsinline></video>
+      <iframe style="width:100%;aspect-ratio:16/9;border:0;display:block" src="https://www.youtube-nocookie.com/embed/s8FM-xoFxwg" title="Football Players Tracking: project presentation" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
     </div>
-    <p class="caption">Output of our pipeline on a DFL Bundesliga clip (1920×1080, 25 fps), YOLOv8 at 1280 px input + ByteTrack. The ellipse under each player carries its track ID; the tail shows the last second of motion.</p>
-    <div class="legend">
-      <span><i class="dot" style="background:var(--player)"></i>Player</span>
-      <span><i class="dot" style="background:var(--keeper)"></i>Goalkeeper</span>
-      <span><i class="dot" style="background:var(--referee)"></i>Referee</span>
-      <span><i class="dot" style="background:var(--staff)"></i>Staff</span>
-      <span><i class="tri"></i>Ball</span>
+    <p class="caption"><b>Project presentation</b> by the team (11 min): problem, method, results and failure cases. <a href="https://youtu.be/s8FM-xoFxwg">Watch on YouTube ↗</a></p>
+
+    <div class="grid2" style="margin-top:28px;align-items:start">
+      <div>
+        <div class="video-sm"><video src="assets/demo_tracked.mp4" poster="assets/demo_poster.jpg" controls muted autoplay loop playsinline></video></div>
+        <p class="caption"><b>Tracking demo:</b> our pipeline on a DFL Bundesliga clip (YOLOv8 at 1280 px + ByteTrack). The ellipse under each player carries its track ID; the tail shows the last second of motion.</p>
+      </div>
+      <div>
+        <div class="legend" style="flex-direction:column;gap:10px;margin-top:4px">
+          <span><i class="dot" style="background:var(--player)"></i>Player</span>
+          <span><i class="dot" style="background:var(--keeper)"></i>Goalkeeper</span>
+          <span><i class="dot" style="background:var(--referee)"></i>Referee</span>
+          <span><i class="dot" style="background:var(--staff)"></i>Staff</span>
+          <span><i class="tri"></i>Ball</span>
+        </div>
+      </div>
     </div>
 
     <div class="toc">
